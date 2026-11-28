@@ -1,5 +1,11 @@
 # 更新日志
 
+## 未发布
+
+### 新增
+
+- 新增配置项 `ProtectedAmount`：普通有限固体矿点剩余矿物数量小于等于该值时停止采集，默认 1，与原有行为一致。可在 `BepInEx/config/skye.dsp.veinprotector.cfg` 的 `[Vein Protection]` 段修改，修改后重启游戏生效。
+
 ## 1.0.0
 
 - 发布 B 站视频：[观看视频](https://www.bilibili.com/video/BV1uoHA67Ehu/)。

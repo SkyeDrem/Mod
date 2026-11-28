@@ -5,7 +5,20 @@ namespace VeinProtector.Core
 {
     internal static class VeinProtectionLogic
     {
-        internal const int KeepVeinAmount = 1;
+        internal static int? KeepVeinAmountOverride { get; set; }
+
+        // Remaining amount kept on each protected vein node. Read from the plugin config so the
+        // threshold stays a single source of truth for production, UI and tooltip paths.
+        internal static int KeepVeinAmount
+        {
+            get
+            {
+                int raw = KeepVeinAmountOverride.HasValue
+                    ? KeepVeinAmountOverride.Value
+                    : Plugin.GetProtectedAmount();
+                return raw < Plugin.DefaultProtectedAmount ? Plugin.DefaultProtectedAmount : raw;
+            }
+        }
 
         internal static bool IsSupportedProtectedResourceItem(int itemId)
         {
@@ -118,10 +131,12 @@ namespace VeinProtector.Core
 
         internal static int GetEffectiveVeinCount(MinerComponent miner, VeinData[] veinPool, float miningRate)
         {
+            int keepAmount = KeepVeinAmount;
             if (!Plugin.IsProtectionEnabled || miner.type != EMinerType.Vein || miningRate <= 0f)
                 return miner.veinCount;
 
-            if (miner.minimumVeinAmount > KeepVeinAmount)
+            // A stricter vanilla minimum stays in charge when it already skips these nodes.
+            if (miner.minimumVeinAmount > keepAmount)
                 return miner.veinCount;
 
             if (veinPool == null || miner.veins == null)
@@ -133,7 +148,7 @@ namespace VeinProtector.Core
             {
                 int veinId = miner.veins[i];
                 if (veinId > 0 && veinId < veinPool.Length
-                    && veinPool[veinId].id != 0 && veinPool[veinId].amount > 1)
+                    && veinPool[veinId].id != 0 && veinPool[veinId].amount > keepAmount)
                     count++;
             }
 
@@ -177,23 +192,25 @@ namespace VeinProtector.Core
 
         internal static bool IsProtectedVein(MinerComponent miner, VeinData[] veinPool, float miningRate, int veinId)
         {
-            bool isProtected = Plugin.IsProtectionEnabled
+            return Plugin.IsProtectionEnabled
                 && miner.type == EMinerType.Vein
                 && miningRate > 0f
                 && veinPool != null
                 && veinId > 0
                 && veinId < veinPool.Length
                 && veinPool[veinId].id != 0
-                && veinPool[veinId].amount == 1;
-            return isProtected;
+                && veinPool[veinId].amount > 0
+                && veinPool[veinId].amount <= KeepVeinAmount;
         }
 
         internal static int GetMaxAllowedCost(int amount, MinerComponent miner, float miningRate)
         {
-            // This is only used by vanilla's capped-batch path. Keeping one unit out of its
-            // available budget lets the original costFrac/times/product math remain intact.
-            return Plugin.IsProtectionEnabled && miner.type == EMinerType.Vein && miningRate > 0f && amount > 1
-                ? amount - 1
+            // This is only used by vanilla's capped-batch path. Keeping the configured amount out of
+            // its available budget lets the original costFrac/times/product math remain intact.
+            int keepAmount = KeepVeinAmount;
+            return Plugin.IsProtectionEnabled && miner.type == EMinerType.Vein && miningRate > 0f
+                && amount > keepAmount
+                ? amount - keepAmount
                 : amount;
         }
 
@@ -212,6 +229,7 @@ namespace VeinProtector.Core
 
         internal static bool AreAllBoundVeinsProtected(MinerComponent miner, VeinData[] veinPool, float miningRate)
         {
+            int keepAmount = KeepVeinAmount;
             if (!Plugin.IsProtectionEnabled || miner.type != EMinerType.Vein || miningRate <= 0f
                 || miner.veinCount <= 0 || veinPool == null || miner.veins == null)
                 return false;
@@ -225,7 +243,8 @@ namespace VeinProtector.Core
                 int veinId = miner.veins[i];
                 // Invalid or exhausted veins must continue through vanilla cleanup.
                 if (veinId <= 0 || veinId >= veinPool.Length
-                    || veinPool[veinId].id == 0 || veinPool[veinId].amount != 1)
+                    || veinPool[veinId].id == 0 || veinPool[veinId].amount <= 0
+                    || veinPool[veinId].amount > keepAmount)
                     return false;
             }
 

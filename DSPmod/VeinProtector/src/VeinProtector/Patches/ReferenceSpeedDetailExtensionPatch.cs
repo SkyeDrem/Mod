@@ -143,6 +143,7 @@ namespace VeinProtector.Patches
             if (miningRate <= 0f)
                 return;
 
+            int keepAmount = VeinProtectionLogic.KeepVeinAmount;
             foreach (PlanetFactory factory in VeinProtectionLogic.EnumerateFactoriesForAstroFilter(data, astroFilter))
             {
                 if (factory == null || factory.veinPool == null || factory.factorySystem == null)
@@ -158,7 +159,7 @@ namespace VeinProtector.Patches
                 {
                     MinerComponent miner = miners[i];
                     if (miner.id != i || miner.type != EMinerType.Vein || miner.veinCount <= 0
-                        || miner.minimumVeinAmount > VeinProtectionLogic.KeepVeinAmount || miner.veins == null)
+                        || miner.minimumVeinAmount > keepAmount || miner.veins == null)
                         continue;
 
                     int boundCount = Math.Min(miner.veinCount, miner.veins.Length);
@@ -168,7 +169,8 @@ namespace VeinProtector.Patches
                         if (veinId <= 0 || veinId >= factory.veinPool.Length)
                             continue;
                         VeinData vein = factory.veinPool[veinId];
-                        if (vein.id != 0 && vein.productId == itemId && vein.amount <= VeinProtectionLogic.KeepVeinAmount)
+                        if (vein.id != 0 && vein.productId == itemId
+                            && vein.amount > 0 && vein.amount <= keepAmount)
                             VeinProtectionLogic.AddProtectedVeinId(factoryProtectedVeinIds, veinId);
                     }
 

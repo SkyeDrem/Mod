@@ -2,7 +2,7 @@
   "name": "VeinProtector",
   "version_number": "1.0.0",
   "website_url": "https://github.com/SkyeDrem/Mod/tree/main/DSPmod/VeinProtector",
-  "description": "矿点矿物数量为1时停止采集该矿点 Stops mining an individual vein node when its remaining resource amount reaches 1",
+  "description": "矿点剩余矿物达到保护阈值(默认1)时停止采集 Stops mining a vein node at or below the protected amount (default 1)",
   "dependencies": [
     "xiaoye97-BepInEx-5.4.17"
   ]

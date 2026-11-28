@@ -17,13 +17,13 @@ Analyzed the local `DSPGAME_Data\Managed\Assembly-CSharp.dll` copy. Its file ver
 
 For the solid-vein branch, vanilla first accumulates time using power, `speedDamper`, miner `speed`, a speed parameter, and `veinCount`. It then resolves the current bound vein and derives `times` from `time / period`. When `miningRate > 0`, it accumulates `costFrac += miningRate * times`. If that batch fits in the vein amount, vanilla floors `costFrac` to obtain resource use and keeps the fractional remainder. If the batch crosses the amount, vanilla computes a reduced legal output count and adjusted fraction before decrementing the amount. Finally it updates the vein group, animation, low-amount minimum, product cache, and product register; normal exhaustion removal and notification follow only if amount reaches zero.
 
-The protection transpiler preserves those production/statistics paths. It uses the effective count for production time, with cleanup-only time advancement at the physical count when no mineable veins remain but zero/invalid entries still need vanilla removal. It skips a selected vein at exactly amount 1 and changes only the amount budget in vanilla's capped-batch branch to `amount - 1`. Amount 0 remains eligible for vanilla cleanup. The UI transpiler replaces only the ordinary solid-vein `veinCount` multiplier.
+The protection transpiler preserves those production/statistics paths. It uses the effective count for production time, with cleanup-only time advancement at the physical count when no mineable veins remain but zero/invalid entries still need vanilla removal. It skips a selected vein whose remaining amount is at or below the configured keep amount (`ProtectedAmount`, default 1) and changes only the amount budget in vanilla's capped-batch branch to `amount - keepAmount`. Amount 0 remains eligible for vanilla cleanup. The UI transpiler replaces only the ordinary solid-vein `veinCount` multiplier.
 
 The source inspection dump used during development is not shipped as a runtime dependency. Current signatures and the project reference copies are checked into this workspace's development tree.
 
 ## Current runtime patches
 
-- `MinerComponent.InternalUpdate`: a prefix skips a miner tick when every bound solid vein is protected; a transpiler preserves the vanilla `costFrac` / batch-output path while excluding amount-1 nodes and capping final resource cost at `amount - 1`.
+- `MinerComponent.InternalUpdate`: a prefix skips a miner tick when every bound solid vein is protected; a transpiler preserves the vanilla `costFrac` / batch-output path while excluding nodes at or below the configured keep amount and capping final resource cost at `amount - keepAmount`.
 - `UIMinerWindow._OnUpdate` and `UIVeinCollectorPanel._OnUpdate`: replace the ordinary solid-miner speed multiplier with `GetEffectiveVeinCount`.
 - `UIOptionWindow._OnOpen`: appends the protection toggle to the confirmed Game settings content.
 - `UIReferenceSpeedTip.SetTip`: restores the captured vanilla layout before each call and adds read-only detail rows for supported solid vein items.

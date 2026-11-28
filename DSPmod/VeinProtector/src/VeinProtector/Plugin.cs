@@ -17,7 +17,10 @@ namespace VeinProtector
         public const string PluginName = "VeinProtector";
         public const string PluginVersion = "1.0.0";
 
+        internal const int DefaultProtectedAmount = 1;
+
         internal static ConfigEntry<bool> ProtectionEnabled;
+        internal static ConfigEntry<int> ProtectedAmount;
         internal static ManualLogSource Log;
         internal static Plugin Instance { get; private set; }
         private static ConfigFile _configFile;
@@ -25,6 +28,16 @@ namespace VeinProtector
         internal static bool IsProtectionEnabled
         {
             get { return ProtectionEnabled == null || ProtectionEnabled.Value; }
+        }
+
+        // Config may be absent in reflection-driven tests; the release default must still apply.
+        internal static int GetProtectedAmount()
+        {
+            if (ProtectedAmount == null)
+                return DefaultProtectedAmount;
+
+            int value = ProtectedAmount.Value;
+            return value < DefaultProtectedAmount ? DefaultProtectedAmount : value;
         }
 
         private void Awake()
@@ -36,11 +49,19 @@ namespace VeinProtector
                 "Vein Protection",
                 "Enabled",
                 true,
-                "Keep ordinary solid veins at one remaining unit. Toggle this from DSP Settings.");
+                "Keep ordinary solid veins from being depleted. Toggle this from DSP Settings.");
+            ProtectedAmount = Config.Bind(
+                "Vein Protection",
+                "ProtectedAmount",
+                DefaultProtectedAmount,
+                "Remaining resource amount at which an ordinary solid vein node stops being mined. "
+                + "Values below 1 fall back to 1. Oil is unaffected. "
+                + "普通有限固体矿点剩余矿物数量小于等于该值时停止采集；小于 1 的值按 1 处理。原油不受影响。");
 
             Logger.LogInfo("Loaded");
             Logger.LogInfo("Version = " + PluginVersion);
             Logger.LogInfo("ProtectionEnabled = " + ProtectionEnabled.Value);
+            Logger.LogInfo("ProtectedAmount = " + GetProtectedAmount());
             ApplyPatch(PluginGuid + ".OptionsToggle", typeof(OptionsProtectionTogglePatch),
                 AccessTools.Method(typeof(UIOptionWindow), "_OnOpen", Type.EmptyTypes), "UIOptionWindow._OnOpen options toggle");
             ApplyPatch(PluginGuid + ".MinerGuard", typeof(MinerAllProtectedPrefixPatch),
