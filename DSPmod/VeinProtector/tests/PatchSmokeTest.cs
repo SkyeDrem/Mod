@@ -326,7 +326,79 @@ internal static class PatchSmokeTest
         pool.SetValue(exhausted, 1);
         bool isNotAllProtected = !(bool)allProtected.Invoke(null, new[] { miner, pool, (object)0.1f });
         int tickForVanillaCleanup = (int)tickCountMethod.Invoke(null, new[] { miner, pool, (object)0.1f });
-        return isNotAllProtected && tickForVanillaCleanup == 6;
+
+        // The configured keep amount must drive every protected-state decision, not only the
+        // shipped default of one remaining unit.
+        PropertyInfo keepOverrideProp = logic.GetProperty("KeepVeinAmountOverride",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        MethodInfo protectedVein = logic.GetMethod("IsProtectedVein",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Type pluginType = plugin.GetType("VeinProtector.Plugin", true);
+        MethodInfo configuredDefault = pluginType.GetMethod("GetProtectedAmount", BindingFlags.Static | BindingFlags.NonPublic);
+        if (keepOverrideProp == null || protectedVein == null || configuredDefault == null)
+            return false;
+        bool defaultThreshold = (int)configuredDefault.Invoke(null, null) == 1;
+
+        try
+        {
+            int[] thresholdAmounts = { 500, 2, 300, 0, 3, 4 };
+            for (int i = 0; i < thresholdAmounts.Length; i++)
+            {
+                object vein = pool.GetValue(i + 1);
+                SetField(veinType, vein, "amount", thresholdAmounts[i]);
+                pool.SetValue(vein, i + 1);
+            }
+            SetField(minerType, miner, "minimumVeinAmount", 0);
+
+            keepOverrideProp.SetValue(null, 1, null);
+            int mineableKeepOne = (int)countMethod.Invoke(null, new object[] { miner, pool, 0.25f });
+            // Vein id 5 holds three units: mineable at keep=1, protected once keep reaches three.
+            bool unprotectedAtOne = (bool)protectedVein.Invoke(null, new object[] { miner, pool, 0.25f, 5 }) == false;
+            bool capAtOne = (int)maxCost.Invoke(null, new object[] { 4, miner, 0.1f }) == 3;
+
+            keepOverrideProp.SetValue(null, 3, null);
+            int mineableKeepThree = (int)countMethod.Invoke(null, new object[] { miner, pool, 0.25f });
+            bool protectedAtThree = (bool)protectedVein.Invoke(null, new object[] { miner, pool, 0.25f, 5 });
+            // Vein id 4 is already empty, so it must stay on the vanilla cleanup path at any threshold.
+            bool exhaustedStaysVanilla = (bool)protectedVein.Invoke(null, new object[] { miner, pool, 0.25f, 4 }) == false;
+            bool capAtThree = (int)maxCost.Invoke(null, new object[] { 4, miner, 0.1f }) == 1;
+            bool capHolds = capAtOne && capAtThree;
+
+            // Values below 1 must clamp back to 1.
+            keepOverrideProp.SetValue(null, 0, null);
+            bool belowOneClamps = (int)countMethod.Invoke(null, new object[] { miner, pool, 0.25f }) == mineableKeepOne;
+
+            for (int i = 0; i < thresholdAmounts.Length; i++)
+            {
+                object vein = pool.GetValue(i + 1);
+                SetField(veinType, vein, "amount", 3);
+                pool.SetValue(vein, i + 1);
+            }
+            keepOverrideProp.SetValue(null, 3, null);
+            bool allProtectedAtThree = (bool)allProtected.Invoke(null, new object[] { miner, pool, 0.1f });
+            bool tickBoundaryAtThree = (int)tickCountMethod.Invoke(null, new object[] { miner, pool, 0.1f }) == 0;
+            keepOverrideProp.SetValue(null, 2, null);
+            bool notAllProtectedAtTwo = (bool)allProtected.Invoke(null, new object[] { miner, pool, 0.1f }) == false;
+
+            // A stricter vanilla minimum keeps its own skip logic only while it exceeds the config.
+            SetField(minerType, miner, "minimumVeinAmount", 2);
+            keepOverrideProp.SetValue(null, 1, null);
+            bool stricterMinimumHandsBack = (int)countMethod.Invoke(null, new object[] { miner, pool, 0.25f }) == 6;
+            keepOverrideProp.SetValue(null, 3, null);
+            bool widerConfigOverrides = (int)countMethod.Invoke(null, new object[] { miner, pool, 0.25f }) == 0;
+            SetField(minerType, miner, "minimumVeinAmount", 0);
+
+            bool thresholdCases = defaultThreshold && mineableKeepOne == 5 && mineableKeepThree == 3
+                && unprotectedAtOne && protectedAtThree && exhaustedStaysVanilla && capHolds && belowOneClamps
+                && allProtectedAtThree && notAllProtectedAtTwo && tickBoundaryAtThree
+                && stricterMinimumHandsBack && widerConfigOverrides;
+            Console.WriteLine("ConfiguredThresholdCasesPassed=" + thresholdCases);
+            return isNotAllProtected && tickForVanillaCleanup == 6 && thresholdCases;
+        }
+        finally
+        {
+            keepOverrideProp.SetValue(null, null, null);
+        }
     }
 
     private static void SetField(Type type, object instance, string name, object value)

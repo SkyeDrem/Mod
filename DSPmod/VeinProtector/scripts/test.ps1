@@ -24,11 +24,13 @@ $assemblyVersion = [Reflection.AssemblyName]::GetAssemblyName($plugin).Version.T
 if (($pluginSource -notmatch 'PluginVersion = "1\.0\.0"') -or ($assemblyVersion -ne '1.0.0.0') -or ($manifestData.version_number -ne '1.0.0')) {
     throw "Plugin, assembly, and manifest versions must all match release 1.0.0."
 }
-if ((([regex]::Matches($pluginSource, 'Config\.Bind\(')).Count -ne 1) -or
+if ((([regex]::Matches($pluginSource, 'Config\.Bind\(')).Count -ne 2) -or
     ($pluginSource -notmatch 'Logger\.LogInfo\("Version = " \+ PluginVersion\)') -or
     ($pluginSource -notmatch 'Logger\.LogInfo\("ProtectionEnabled = " \+ ProtectionEnabled\.Value\)') -or
+    ($pluginSource -notmatch 'Logger\.LogInfo\("ProtectedAmount = " \+ GetProtectedAmount\(\)\)') -or
+    ($pluginSource -notmatch 'ProtectedAmount = Config\.Bind\(') -or
     ($pluginSource -match 'MinerExecutionDiagnosticsPatch|Protected vein detected|Protected vein skipped successfully|Solid vein miner patch is executing|Reference detail node|hierarchy dump')) {
-    throw "Release logging/configuration must contain one persisted protection setting and no development diagnostics."
+    throw "Release logging/configuration must contain the persisted protection toggle plus one persisted protected-amount setting and no development diagnostics."
 }
 Write-Output 'ReleaseMetadataAndDiagnosticCleanupCheckPassed=True'
 
@@ -42,6 +44,10 @@ $logicSource = Get-Content -LiteralPath (Join-Path $projectRoot 'src\VeinProtect
 if (($logicSource -notmatch 'LDB\.veins\.Select\(veinTypeId\)') -or ($logicSource -notmatch 'proto\.MiningItem') -or ($logicSource -notmatch 'EVeinType\.Oil') -or ($logicSource -notmatch 'ShouldShowReferenceExtension')) {
     throw "Tooltip item eligibility must be based on LDB.veins MiningItem mapping and exclude oil."
 }
+if (($logicSource -notmatch 'KeepVeinAmount') -or ($logicSource -notmatch 'KeepVeinAmountOverride') -or ($logicSource -notmatch 'Plugin\.GetProtectedAmount\(\)')) {
+    throw "The protected-amount threshold must come from plugin configuration and reach every protected-state decision."
+}
+Write-Output 'ConfiguredThresholdSourceCheckPassed=True'
 if (($referenceSource -notmatch 'CaptureVanillaBaseline\(__instance\)') -or ($referenceSource -notmatch 'state\.Hide\(\)') -or ($referenceSource -notmatch 'RestoreBaseLayout\(\)') -or ($referenceSource -notmatch 'CaptureRect\(tip\.headerTrans, false\)') -or ($referenceSource -notmatch 'CaptureRect\(tip\.tableHeaderTrans, true\)')) {
     throw "Tooltip lifecycle must capture vanilla geometry, hide/restore for ineligible tips, and shift only table content."
 }

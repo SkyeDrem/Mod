@@ -64,8 +64,8 @@ namespace VeinProtector.Patches
                 }
             }
 
-            // Limit the original capped-batch branch to amount - 1. The following original code
-            // still derives outputCount and the fractional remainder from miningRate, times,
+            // Limit the original capped-batch branch to amount - keepAmount. The following original
+            // code still derives outputCount and the fractional remainder from miningRate, times,
             // and costFrac; only the resource budget for that final batch changes.
             for (int i = 4; i + 1 < codes.Count; i++)
             {
@@ -93,8 +93,9 @@ namespace VeinProtector.Patches
                 }
             }
 
-            // At each vein selection, skip amount==1 without changing costFrac, time, output,
-            // productRegister or exhaustion state. amount<=0 deliberately remains vanilla cleanup.
+            // At each vein selection, skip an amount<=keepAmount node without changing costFrac,
+            // time, output, productRegister or exhaustion state. amount<=0 deliberately remains
+            // vanilla cleanup.
             int selection = FindVeinSelection(codes);
             if (selection >= 0)
             {
